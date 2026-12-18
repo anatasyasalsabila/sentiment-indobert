@@ -1,0 +1,25 @@
+[theme]
+base = "light"
+primaryColor = "#6B1120"
+backgroundColor = "#FFFBF7"
+secondaryBackgroundColor = "#FFFDF9"
+codeBackgroundColor = "#FCEEF2"
+textColor = "#4A101B"
+linkColor = "#6B1120"
+borderColor = "#D8B4BC"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "6px"
+buttonRadius = "6px"
+paddingTop = "0rem"
+paddingBottom = "2rem"
+font = "'DM Sans':https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"
+headingFont = "'Playfair Display':https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.85rem"
+codeTextColor = "#6B1120"
+baseFontSize = 14
+baseFontWeight = 400
+dataframeBorderColor = "#6B1120"
+dataframeHeaderBackgroundColor = "#FADAE2"
+dataframeHeaderTextColor = "#6B1120"
