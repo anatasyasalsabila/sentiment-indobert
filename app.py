@@ -10,6 +10,19 @@ except ImportError:
     pd = None
 
 try:
+    import plotly.express as px
+    HAS_PLOTLY = True
+except ImportError:
+    HAS_PLOTLY = False
+
+try:
+    import matplotlib.pyplot as plt
+    from wordcloud import WordCloud
+    HAS_WORDCLOUD = True
+except ImportError:
+    HAS_WORDCLOUD = False
+
+try:
     import torch
     import torch.nn.functional as F
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
@@ -78,7 +91,6 @@ def load_sentiment_model():
         tokenizer = AutoTokenizer.from_pretrained(model_name)
         model = AutoModelForSequenceClassification.from_pretrained(model_name)
     model.eval()
-    # Mapping label standar model mdhugol: LABEL_0 = positive, LABEL_1 = neutral, LABEL_2 = negative
     i2w = {0: "Positif", 1: "Netral", 2: "Negatif"}
     return tokenizer, model, i2w
 
@@ -102,6 +114,12 @@ NEG_WORDS = {
     "mengganggu", "lambat", "susah", "parah", "lemot", "keluar", "buruk", "ngebug",
 }
 
+COLOR_MAP = {
+    "Positif": "#1E7F53",
+    "Netral": "#6366F1",
+    "Negatif": "#C8202B",
+}
+
 
 def _fallback_text_scores(text: str) -> dict[str, float]:
     tokens = re.findall(r"[a-zA-Z0-9]+", text.lower())
@@ -120,7 +138,7 @@ def _fallback_text_scores(text: str) -> dict[str, float]:
 
 def predict_sentiment(text: str, star_rating: Optional[float] = None):
     if model is not None and tokenizer is not None:
-        subwords = tokenizer.encode(text, truncation=True, max_length=128)
+        subwords = tokenizer.encode(str(text), truncation=True, max_length=128)
         tensor_input = torch.LongTensor(subwords).view(1, -1)
         with torch.no_grad():
             logits = model(tensor_input)[0]
@@ -132,11 +150,10 @@ def predict_sentiment(text: str, star_rating: Optional[float] = None):
             "Negatif": probs[2] * 100.0,
         }
     else:
-        raw_scores = _fallback_text_scores(text)
+        raw_scores = _fallback_text_scores(str(text))
 
     scores = dict(raw_scores)
 
-    # Jika pengguna menyertakan bintang review (1-5), sesuaikan bobot probabilitas
     if star_rating is not None and star_rating > 0:
         if star_rating in [1, 2]:
             scores["Negatif"] = min(99.9, scores["Negatif"] * 0.7 + 30.0)
@@ -156,6 +173,29 @@ def predict_sentiment(text: str, star_rating: Optional[float] = None):
     predicted_label = max(scores, key=scores.get)
     confidence = scores[predicted_label]
     return predicted_label, confidence, scores, raw_scores
+
+
+def generate_wordcloud(text_series, colormap: str = "Greens"):
+    if not HAS_WORDCLOUD:
+        return None
+    combined_text = " ".join(text_series.dropna().astype(str).tolist()).strip()
+    if not combined_text:
+        return None
+    stopwords_id = {
+        "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan",
+        "tidak", "ga", "gak", "nggak", "aja", "juga", "sudah", "udah", "lagi", "ada",
+        "bisa", "ya", "saya", "aku", "kamu", "dia", "mereka", "kita", "kami", "nya",
+        "yg", "dgn", "tapi", "karena", "kalau", "kalo", "bgt", "banget", "sangat", "apk",
+        "aplikasi", "aplikasinya", "sih", "lah", "dong", "deh", "dan", "atau",
+    }
+    return WordCloud(
+        width=600,
+        height=350,
+        background_color="#FFFDF9",
+        stopwords=stopwords_id,
+        colormap=colormap,
+        max_words=80,
+    ).generate(combined_text)
 
 
 # ==============================================================================
@@ -206,10 +246,7 @@ header[data-testid="stHeader"] {
     padding-bottom: 2.5rem !important;
 }
 
-/* Scalloped Top Navbar */
-.nectar-nav-wrap {
-    margin-bottom: 1.15rem;
-}
+.nectar-nav-wrap { margin-bottom: 1.15rem; }
 
 .nectar-nav {
     background: var(--blush);
@@ -230,10 +267,7 @@ header[data-testid="stHeader"] {
     gap: 1rem;
 }
 
-.nav-links-right {
-    justify-content: flex-end;
-    text-align: right;
-}
+.nav-links-right { justify-content: flex-end; text-align: right; }
 
 .nav-brand {
     font-family: 'DM Sans', sans-serif;
@@ -252,7 +286,6 @@ header[data-testid="stHeader"] {
     background-repeat: repeat-x;
 }
 
-/* Hero Typography */
 .hero-area {
     display: flex;
     justify-content: space-between;
@@ -304,7 +337,6 @@ header[data-testid="stHeader"] {
     border: 1px solid rgba(107, 17, 32, 0.22);
 }
 
-/* Cherry Crimson Notebook Section */
 .st-key-notebook_sheet {
     background-color: var(--crimson) !important;
     border: 2px solid var(--wine) !important;
@@ -321,7 +353,6 @@ header[data-testid="stHeader"] {
     overflow: hidden;
 }
 
-/* Punch-hole spiral bar di atas kertas */
 .punch-holes {
     margin: 0 -1.35rem 0.95rem -1.35rem;
     height: 30px;
@@ -332,7 +363,6 @@ header[data-testid="stHeader"] {
     background-color: #FFF9F3;
 }
 
-/* Tabs halus di dalam lembar kertas */
 [data-testid="stTabs"] [role="tablist"] {
     gap: 1.25rem;
     border-bottom: 1px solid var(--border-soft) !important;
@@ -346,15 +376,9 @@ header[data-testid="stHeader"] {
     padding-bottom: 0.55rem !important;
 }
 
-[data-testid="stTabs"] [aria-selected="true"] {
-    color: var(--wine) !important;
-}
+[data-testid="stTabs"] [aria-selected="true"] { color: var(--wine) !important; }
+[data-testid="stTabs"] [data-baseweb="tab-highlight"] { background-color: var(--wine) !important; }
 
-[data-testid="stTabs"] [data-baseweb="tab-highlight"] {
-    background-color: var(--wine) !important;
-}
-
-/* Blush Promo Strip di bagian bawah band merah */
 .blush-footer-strip {
     margin-top: 0.95rem;
     background: var(--blush);
@@ -372,7 +396,6 @@ header[data-testid="stHeader"] {
     color: var(--wine);
 }
 
-/* Komponen Dalam Kertas */
 .stTextArea textarea {
     background: var(--cream) !important;
     border: 1.5px solid var(--border-soft) !important;
@@ -397,11 +420,8 @@ header[data-testid="stHeader"] {
     padding: 0.62rem 1rem !important;
 }
 
-.stButton > button[kind="primary"]:hover {
-    background: #530C18 !important;
-}
+.stButton > button[kind="primary"]:hover { background: #530C18 !important; }
 
-/* Kartu hasil bergaya tabel Nectar */
 .nectar-result-box {
     border: 1.5px solid var(--wine);
     border-radius: 6px;
@@ -431,9 +451,7 @@ header[data-testid="stHeader"] {
     border: 1px solid currentColor;
 }
 
-.nectar-box-body {
-    padding: 0.95rem 1rem;
-}
+.nectar-box-body { padding: 0.95rem 1rem; }
 
 .conf-big {
     font-family: 'Playfair Display', Georgia, serif;
@@ -459,14 +477,8 @@ header[data-testid="stHeader"] {
     background: var(--paper);
 }
 
-.kpi-cell:last-child {
-    border-right: none;
-}
-
-.kpi-cell.dark {
-    background: var(--wine);
-    color: #FFFFFF;
-}
+.kpi-cell:last-child { border-right: none; }
+.kpi-cell.dark { background: var(--wine); color: #FFFFFF; }
 
 .kpi-cell-label {
     font-size: 0.7rem;
@@ -483,43 +495,18 @@ header[data-testid="stHeader"] {
     margin-top: 0.15rem;
 }
 
-.kpi-cell-sub {
-    font-size: 0.74rem;
-    opacity: 0.85;
-}
+.kpi-cell-sub { font-size: 0.74rem; opacity: 0.85; }
 
 @media (max-width: 768px) {
-    .nectar-nav {
-        grid-template-columns: 1fr;
-        justify-items: center;
-        gap: 0.35rem;
-    }
-    .nav-links-right {
-        justify-content: center;
-        text-align: center;
-    }
-    .st-key-notebook_sheet {
-        padding: 0.75rem !important;
-    }
-    .st-key-paper_inner {
-        padding: 0 0.8rem 0.9rem 0.8rem !important;
-    }
-    .punch-holes {
-        margin: 0 -0.8rem 0.9rem -0.8rem;
-    }
-    .hero-heading {
-        font-size: 1.8rem;
-    }
-    .kpi-table {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .kpi-cell:nth-child(2) {
-        border-right: none;
-    }
-    .kpi-cell:nth-child(1),
-    .kpi-cell:nth-child(2) {
-        border-bottom: 1px solid var(--wine);
-    }
+    .nectar-nav { grid-template-columns: 1fr; justify-items: center; gap: 0.35rem; }
+    .nav-links-right { justify-content: center; text-align: center; }
+    .st-key-notebook_sheet { padding: 0.75rem !important; }
+    .st-key-paper_inner { padding: 0 0.8rem 0.9rem 0.8rem !important; }
+    .punch-holes { margin: 0 -0.8rem 0.9rem -0.8rem; }
+    .hero-heading { font-size: 1.8rem; }
+    .kpi-table { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-cell:nth-child(2) { border-right: none; }
+    .kpi-cell:nth-child(1), .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--wine); }
 }
 </style>
 """,
@@ -575,6 +562,12 @@ LUCIDE_ICONS = {
         '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>'
         '<path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/>'
         '<path d="M8 17h2"/><path d="M14 17h2"/></svg>'
+    ),
+    "bar-chart": (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/>'
+        '<line x1="6" x2="6" y1="20" y2="16"/></svg>'
     ),
 }
 
@@ -636,12 +629,6 @@ def render_result_panel(
     pill_bg, pill_fg, icon_svg = styles.get(label, styles["Netral"])
     mode_txt = f"Teks + Rating {rating} Bintang" if rating is not None else "Murni Teks Komentar"
 
-    bar_colors = {
-        "Positif": "#1E7F53",
-        "Netral": "#6366F1",
-        "Negatif": "#C8202B",
-    }
-
     bars_html = ""
     for cls_name in ("Positif", "Netral", "Negatif"):
         val = float(scores.get(cls_name, 0.0))
@@ -653,7 +640,7 @@ def render_result_panel(
                 <span style="font-family:'JetBrains Mono',monospace;color:#6B1120;">{val:.2f}%</span>
             </div>
             <div style="width:100%;height:8px;background:#FCEEF2;border:1px solid #E5C7CE;border-radius:4px;overflow:hidden;">
-                <div style="width:{w:.2f}%;height:100%;background:{bar_colors[cls_name]};"></div>
+                <div style="width:{w:.2f}%;height:100%;background:{COLOR_MAP[cls_name]};"></div>
             </div>
         </div>
         """
@@ -778,7 +765,7 @@ with st.container(key="notebook_sheet"):
     with st.container(key="paper_inner"):
         render_html('<div class="punch-holes"></div>')
 
-        tab1, tab2 = st.tabs(["Deteksi Ulasan Satuan", "Deteksi Massal (Excel / CSV)"])
+        tab1, tab2 = st.tabs(["Deteksi Ulasan Satuan", "Deteksi Massal & Dashboard (Excel / CSV)"])
 
         with tab1:
             col_in, col_out = st.columns([1.05, 1], gap="large")
@@ -833,7 +820,7 @@ with st.container(key="notebook_sheet"):
             section_heading(
                 "file-spreadsheet",
                 "Upload File Excel / CSV untuk Deteksi Otomatis",
-                "Unggah file ulasan untuk melabeli baris menjadi Positif, Netral, atau Negatif.",
+                "Unggah file ulasan untuk melabeli baris menjadi Positif, Netral, atau Negatif serta melihat dashboard otomatis.",
             )
 
             if pd is None:
@@ -845,12 +832,23 @@ with st.container(key="notebook_sheet"):
                 )
 
                 if uploaded_file is not None:
-                    if uploaded_file.name.endswith(".csv"):
-                        df_up = pd.read_csv(uploaded_file)
-                    else:
-                        xls = pd.ExcelFile(uploaded_file)
-                        sheet = st.selectbox("Pilih Sheet:", xls.sheet_names)
-                        df_up = pd.read_excel(uploaded_file, sheet_name=sheet)
+                    try:
+                        if uploaded_file.name.endswith(".csv"):
+                            df_up = pd.read_csv(uploaded_file)
+                        elif uploaded_file.name.endswith(".xlsx"):
+                            xls = pd.ExcelFile(uploaded_file)
+                            sheet = st.selectbox("Pilih Sheet:", xls.sheet_names)
+                            df_up = pd.read_excel(uploaded_file, sheet_name=sheet)
+                        else:
+                            st.error("Format file tidak didukung. Harap unggah file .csv atau .xlsx.")
+                            st.stop()
+                    except Exception as e:
+                        st.error(f"Gagal membaca file: {e}")
+                        st.stop()
+
+                    if df_up.empty:
+                        st.error("File yang diunggah kosong. Tidak ada data untuk diproses.")
+                        st.stop()
 
                     cols = df_up.columns.tolist()
                     c1, c2 = st.columns(2)
@@ -872,13 +870,26 @@ with st.container(key="notebook_sheet"):
 
                     if st.button("Proses Klasifikasi File", type="primary"):
                         subset = df_up.head(max_rows).copy()
+
+                        # Validasi kolom teks kosong
+                        valid_mask = subset[text_col].notna() & (subset[text_col].astype(str).str.strip() != "")
+                        if valid_mask.sum() == 0:
+                            st.error(f"Kolom **{text_col}** seluruhnya kosong atau tidak valid.")
+                            st.stop()
+
+                        dropped = len(subset) - int(valid_mask.sum())
+                        if dropped > 0:
+                            st.warning(f"{dropped} baris kosong pada kolom **{text_col}** dilewati otomatis.")
+
+                        subset = subset[valid_mask].copy().reset_index(drop=True)
+
                         results_label = []
                         results_conf = []
 
                         progress = st.progress(0)
                         total_sub = max(len(subset), 1)
                         for idx, (_, row) in enumerate(subset.iterrows()):
-                            txt = str(row[text_col]) if pd.notna(row[text_col]) else ""
+                            txt = str(row[text_col])
                             star_val = None
                             if star_col != "Tidak ada" and pd.notna(row[star_col]):
                                 try:
@@ -894,53 +905,143 @@ with st.container(key="notebook_sheet"):
                         subset["Hasil_Sentimen"] = results_label
                         subset["Confidence_%"] = results_conf
 
-                        total = len(subset)
-                        safe_total = max(total, 1)
-                        pos_n = int((subset["Hasil_Sentimen"] == "Positif").sum())
-                        neu_n = int((subset["Hasil_Sentimen"] == "Netral").sum())
-                        neg_n = int((subset["Hasil_Sentimen"] == "Negatif").sum())
+                        # Simpan ke session_state agar tidak hilang saat Download CSV diklik
+                        st.session_state["batch_df"] = subset
+                        st.session_state["batch_text_col"] = text_col
 
-                        render_html(
-                            f"""
-                            <div class="kpi-table">
-                                <div class="kpi-cell dark">
-                                    <div class="kpi-cell-label">Diproses</div>
-                                    <div class="kpi-cell-val">{total}</div>
-                                    <div class="kpi-cell-sub">Baris ulasan</div>
-                                </div>
-                                <div class="kpi-cell">
-                                    <div class="kpi-cell-label">Positif</div>
-                                    <div class="kpi-cell-val" style="color:#115E3C;">{pos_n}</div>
-                                    <div class="kpi-cell-sub">{pos_n / safe_total * 100:.1f}%</div>
-                                </div>
-                                <div class="kpi-cell">
-                                    <div class="kpi-cell-label">Netral</div>
-                                    <div class="kpi-cell-val" style="color:#3730A3;">{neu_n}</div>
-                                    <div class="kpi-cell-sub">{neu_n / safe_total * 100:.1f}%</div>
-                                </div>
-                                <div class="kpi-cell">
-                                    <div class="kpi-cell-label">Negatif</div>
-                                    <div class="kpi-cell-val" style="color:#C8202B;">{neg_n}</div>
-                                    <div class="kpi-cell-sub">{neg_n / safe_total * 100:.1f}%</div>
-                                </div>
+                # --- TAMPILKAN HASIL, DOWNLOAD, & DASHBOARD OTOMATIS ---
+                if "batch_df" in st.session_state:
+                    res_df = st.session_state["batch_df"]
+                    t_col = st.session_state["batch_text_col"]
+
+                    total = len(res_df)
+                    safe_total = max(total, 1)
+                    pos_n = int((res_df["Hasil_Sentimen"] == "Positif").sum())
+                    neu_n = int((res_df["Hasil_Sentimen"] == "Netral").sum())
+                    neg_n = int((res_df["Hasil_Sentimen"] == "Negatif").sum())
+
+                    render_html(
+                        f"""
+                        <div class="kpi-table">
+                            <div class="kpi-cell dark">
+                                <div class="kpi-cell-label">Diproses</div>
+                                <div class="kpi-cell-val">{total}</div>
+                                <div class="kpi-cell-sub">Baris ulasan</div>
                             </div>
-                            """
-                        )
+                            <div class="kpi-cell">
+                                <div class="kpi-cell-label">Positif</div>
+                                <div class="kpi-cell-val" style="color:#115E3C;">{pos_n}</div>
+                                <div class="kpi-cell-sub">{pos_n / safe_total * 100:.1f}%</div>
+                            </div>
+                            <div class="kpi-cell">
+                                <div class="kpi-cell-label">Netral</div>
+                                <div class="kpi-cell-val" style="color:#3730A3;">{neu_n}</div>
+                                <div class="kpi-cell-sub">{neu_n / safe_total * 100:.1f}%</div>
+                            </div>
+                            <div class="kpi-cell">
+                                <div class="kpi-cell-label">Negatif</div>
+                                <div class="kpi-cell-val" style="color:#C8202B;">{neg_n}</div>
+                                <div class="kpi-cell-sub">{neg_n / safe_total * 100:.1f}%</div>
+                            </div>
+                        </div>
+                        """
+                    )
 
-                        st.dataframe(
-                            subset,
-                            width="stretch",
-                            height=330,
-                            alt="Tabel hasil klasifikasi sentimen IndoBERT",
-                        )
+                    st.dataframe(
+                        res_df,
+                        use_container_width=True,
+                        height=300,
+                    )
 
-                        csv_out = subset.to_csv(index=False).encode("utf-8")
-                        st.download_button(
-                            "Download Hasil Klasifikasi (CSV)",
-                            data=csv_out,
-                            file_name="hasil_deteksi_sentimen.csv",
-                            mime="text/csv",
-                        )
+                    # Menggunakan sep=";" dan utf-8-sig agar otomatis rapi menjadi kolom di Excel Indonesia
+                    csv_out = res_df.to_csv(index=False, sep=";").encode("utf-8-sig")
+                    st.download_button(
+                        "Download Hasil Klasifikasi (CSV)",
+                        data=csv_out,
+                        file_name="hasil_deteksi_sentimen.csv",
+                        mime="text/csv",
+                        type="primary",
+                    )
+
+                    # Dashboard Visualisasi Otomatis
+                    st.markdown("---")
+                    section_heading(
+                        "bar-chart",
+                        "Dashboard Visualisasi Otomatis",
+                        "Proporsi sentimen dan kata yang paling sering muncul dari file yang diunggah.",
+                    )
+
+                    counts = res_df["Hasil_Sentimen"].value_counts().reset_index()
+                    counts.columns = ["Sentimen", "Jumlah"]
+
+                    if HAS_PLOTLY:
+                        col_pie, col_bar = st.columns(2)
+                        with col_pie:
+                            fig_pie = px.pie(
+                                counts,
+                                names="Sentimen",
+                                values="Jumlah",
+                                color="Sentimen",
+                                color_discrete_map=COLOR_MAP,
+                                title="Proporsi Sentimen (%)",
+                            )
+                            fig_pie.update_traces(textinfo="percent+label")
+                            fig_pie.update_layout(paper_bgcolor="#FFFDF9", font_color="#4A101B")
+                            st.plotly_chart(fig_pie, use_container_width=True)
+
+                        with col_bar:
+                            fig_bar = px.bar(
+                                counts,
+                                x="Sentimen",
+                                y="Jumlah",
+                                color="Sentimen",
+                                text="Jumlah",
+                                color_discrete_map=COLOR_MAP,
+                                title="Jumlah Ulasan per Sentimen",
+                            )
+                            fig_bar.update_traces(textposition="outside")
+                            fig_bar.update_layout(
+                                showlegend=False,
+                                paper_bgcolor="#FFFDF9",
+                                plot_bgcolor="#FFFDF9",
+                                font_color="#4A101B",
+                            )
+                            st.plotly_chart(fig_bar, use_container_width=True)
+                    else:
+                        st.bar_chart(counts.set_index("Sentimen"))
+
+                    # WordCloud Terpisah (Positif vs Negatif)
+                    if HAS_WORDCLOUD:
+                        col_wc1, col_wc2 = st.columns(2)
+                        with col_wc1:
+                            st.markdown("**WordCloud Ulasan Positif**")
+                            wc_pos = generate_wordcloud(
+                                res_df[res_df["Hasil_Sentimen"] == "Positif"][t_col],
+                                colormap="Greens",
+                            )
+                            if wc_pos is not None:
+                                fig_wcp, ax_wcp = plt.subplots(figsize=(6, 3.4))
+                                ax_wcp.imshow(wc_pos, interpolation="bilinear")
+                                ax_wcp.axis("off")
+                                st.pyplot(fig_wcp)
+                            else:
+                                st.info("Tidak ada ulasan positif untuk ditampilkan.")
+
+                        with col_wc2:
+                            st.markdown("**WordCloud Ulasan Negatif**")
+                            wc_neg = generate_wordcloud(
+                                res_df[res_df["Hasil_Sentimen"] == "Negatif"][t_col],
+                                colormap="Reds",
+                            )
+                            if wc_neg is not None:
+                                fig_wcn, ax_wcn = plt.subplots(figsize=(6, 3.4))
+                                ax_wcn.imshow(wc_neg, interpolation="bilinear")
+                                ax_wcn.axis("off")
+                                st.pyplot(fig_wcn)
+                            else:
+                                st.info("Tidak ada ulasan negatif untuk ditampilkan.")
+                    else:
+                        st.info("Install `wordcloud` dan `matplotlib` untuk menampilkan WordCloud.")
 
     render_html(
         """
